@@ -1,0 +1,193 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  INSTRUCTOR
+  STUDENT
+}
+
+enum EnrollmentStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum CourseStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Instructor {
+  id          String    @id @default(uuid())
+  name        String
+  email       String    @unique
+  password    String
+  bio         String?   @db.Text
+  avatar      String?
+  expertise   String[]
+  courses     Course[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([email])
+}
+
+model Student {
+  id          String       @id @default(uuid())
+  name        String
+  email       String       @unique
+  password    String
+  avatar      String?
+  enrollments Enrollment[]
+  progress    Progress[]
+  reviews     Review[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([email])
+}
+
+model Course {
+  id             String         @id @default(uuid())
+  name           String
+  description    String?        @db.Text
+  thumbnail      String?
+  price          Float          @default(0)
+  level          String?        // Beginner, Intermediate, Advanced
+  category       String?
+  language       String         @default("English")
+  status         CourseStatus   @default(DRAFT)
+  rating         Float          @default(0)
+  totalStudents  Int            @default(0)
+  
+  // Relations
+  instructorId   String
+  instructor     Instructor     @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+  
+  chapters       Chapter[]
+  enrollments    Enrollment[]
+  reviews        Review[]
+  
+  // Metadata
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  publishedAt    DateTime?
+
+  @@index([instructorId])
+  @@index([status])
+  @@index([category])
+  @@index([rating])
+}
+
+model Chapter {
+  id          String     @id @default(uuid())
+  name        String
+  description String?    @db.Text
+  videoUrl    String?
+  duration    Int?       // Duration in seconds
+  position    Int        // Order of chapter in course
+  isFree      Boolean    @default(false)
+  isPublished Boolean    @default(false)
+  
+  // Relations
+  courseId    String
+  course      Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  progress    Progress[]
+  
+  // Metadata
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([courseId])
+  @@index([position])
+}
+
+model Enrollment {
+  id        String           @id @default(uuid())
+  status    EnrollmentStatus @default(PENDING)
+  
+  // Payment info
+  isPaid    Boolean          @default(false)
+  paidAmount Float?
+  paymentId String?          @unique
+  
+  // Relations
+  studentId String
+  student   Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  
+  courseId  String
+  course    Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  // Metadata
+  enrolledAt   DateTime      @default(now())
+  completedAt  DateTime?
+  lastAccessedAt DateTime?
+  
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([studentId, courseId])
+  @@index([studentId])
+  @@index([courseId])
+  @@index([status])
+}
+
+model Progress {
+  id             String   @id @default(uuid())
+  
+  // Progress tracking
+  isCompleted    Boolean  @default(false)
+  watchedDuration Int     @default(0) // In seconds
+  lastPosition   Int      @default(0) // Last watched position in seconds
+  completedAt    DateTime?
+  
+  // Relations
+  studentId      String
+  student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  
+  chapterId      String
+  chapter        Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  
+  // Metadata
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([studentId, chapterId])
+  @@index([studentId])
+  @@index([chapterId])
+  @@index([isCompleted])
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  rating    Int      // 1-5
+  comment   String?  @db.Text
+  
+  // Relations
+  studentId String
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  
+  // Metadata
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([studentId, courseId])
+  @@index([courseId])
+  @@index([rating])
+}
